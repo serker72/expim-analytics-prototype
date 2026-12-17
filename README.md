@@ -38,6 +38,14 @@
 
 ## Быстрый запуск
 
+### Клонирование репозитория, создание файла .env
+
+```bash
+git clone https://github.com/serker72/expim-analytics-prototype.git
+cd expim-analytics-prototype
+cp .env.example .env
+```
+
 ### Вариант 1. Локально через Python (рекомендуется для проверки)
 
 Требуется Python 3.10+ (протестирована совместимость с Python 3.10–3.12).
@@ -70,8 +78,22 @@ docker compose up --build
 
 ### Запуск автотестов
 
+Локально (при активированном `.venv`):
+
 ```bash
 pytest -v
+```
+
+В Docker Compose (без запуска веб-сервера, с автоматическим удалением временного контейнера):
+
+```bash
+docker compose run --rm --build -e SEED_ON_START=false app pytest -v
+```
+
+Если контейнер уже запущен через `docker compose up`:
+
+```bash
+docker compose exec app pytest -v
 ```
 
 ---
