@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    container_name: expim-analytics
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: sqlite:///./data/expim.db
+      SEED_ON_START: "true"
+    volumes:
+      - expim_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  expim_data:

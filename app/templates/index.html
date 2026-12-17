@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EXPIM Аналитика — Управленческий учёт Ozon и Wildberries</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    /* Базовые стили и fallback на случай открытия без интернета (если CDN недоступен) */
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #4f46e5;
+      --ok: #059669;
+      --warn: #d97706;
+      --bad: #dc2626;
+    }
+    html, body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 0.15s, border-color 0.15s, transform 0.05s;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary { background: #4f46e5; color: #fff; }
+    .btn-primary:hover { background: #4338ca; }
+    .btn-emerald { background: #059669; color: #fff; }
+    .btn-emerald:hover { background: #047857; }
+    .btn-ghost { background: #fff; color: #334155; border-color: #cbd5e1; }
+    .btn-ghost:hover { background: #f8fafc; }
+    .tab-btn {
+      padding: 10px 16px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #64748b;
+      border-bottom: 2px solid transparent;
+      cursor: pointer;
+      background: transparent;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .tab-btn.active { color: #4f46e5; border-bottom-color: #4f46e5; }
+    .tab-btn:hover { color: #0f172a; }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge-ozon { background: #e0f2fe; color: #0369a1; }
+    .badge-wb { background: #f3e8ff; color: #7e22ce; }
+    .badge-ok { background: #d1fae5; color: #047857; }
+    .badge-warn { background: #fef3c7; color: #b45309; }
+    .badge-muted { background: #e2e8f0; color: #475569; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { padding: 10px 12px; font-size: 13px; border-bottom: 1px solid #f1f5f9; }
+    th {
+      text-align: left;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #64748b;
+      background: #f8fafc;
+      font-weight: 600;
+    }
+    tr.clickable:hover td { background: #f8fafc; }
+    .hidden { display: none !important; }
+    input, select {
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 13px;
+      background: #fff;
+      color: #0f172a;
+      outline: none;
+    }
+    input:focus, select:focus {
+      border-color: #6366f1;
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.14);
+    }
+    .preset-chip {
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #334155;
+      cursor: pointer;
+    }
+    .preset-chip:hover { background: #f8fafc; border-color: #94a3b8; }
+    .preset-chip.active { background: #eef2ff; color: #4338ca; border-color: #818cf8; }
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 60;
+      max-width: 420px;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #fff;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.2);
+      display: none;
+    }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body class="min-h-screen">
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-sm">
+          EX
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">EXPIM Аналитика</h1>
+            <span id="balance-badge" class="badge badge-ok" title="Сверка баланса: Закупки = COGS + Остатки">Баланс ОК</span>
+          </div>
+          <p class="text-xs text-slate-500">Управленческий учёт Ozon и Wildberries · себестоимость FIFO</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-open-receipt" class="btn btn-emerald" type="button">+ Поступление</button>
+        <button id="btn-open-sale" class="btn btn-primary" type="button">+ Продажа</button>
+        <button id="btn-reset-demo" class="btn btn-ghost" type="button" title="Вернуть исходные данные из ТЗ">↻ Сброс демо</button>
+        <a href="/docs" target="_blank" class="btn btn-ghost" title="OpenAPI / Swagger документация">API docs</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <!-- Filter bar -->
+    <section class="card p-4">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div class="flex flex-wrap items-end gap-3">
+          <div>
+            <label for="date-from" class="block text-xs font-semibold text-slate-500 mb-1">Период с</label>
+            <input id="date-from" type="date" />
+          </div>
+          <div>
+            <label for="date-to" class="block text-xs font-semibold text-slate-500 mb-1">Период по</label>
+            <input id="date-to" type="date" />
+          </div>
+          <button id="btn-apply-filter" class="btn btn-primary" type="button">Применить</button>
+          <button id="btn-clear-filter" class="btn btn-ghost" type="button">Сбросить</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-xs text-slate-500 mr-1">Быстрый выбор:</span>
+          <button class="preset-chip active" data-from="" data-to="" type="button">Весь период</button>
+          <button class="preset-chip" data-from="2026-12-05" data-to="2026-12-07" type="button">05–07 дек</button>
+          <button class="preset-chip" data-from="2026-12-06" data-to="2026-12-07" type="button">06–07 дек (проверка FIFO)</button>
+          <button class="preset-chip" data-from="" data-to="2026-12-05" type="button">На 05 дек</button>
+        </div>
+      </div>
+      <p class="text-xs text-slate-500 mt-2.5">
+        FIFO рассчитывается по <strong>полной хронологии</strong> партий каждого товара. Фильтр дат ограничивает отображаемые продажи, а стоимость остатков фиксирует на выбранную конечную дату.
+      </p>
+    </section>
+
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+      <div class="card p-4 border-l-4 border-l-emerald-500">
+        <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Чистая прибыль</div>
+        <div id="kpi-profit" class="text-2xl font-bold text-emerald-700 mt-1 tabular-nums">—</div>
+        <div class="text-xs text-slate-500 mt-1.5">
+          Маржинальность (ROS): <strong id="kpi-margin" class="text-slate-800 tabular-nums">—</strong>
+        </div>
+      </div>
+
+      <div class="card p-4">
+        <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Выручка</div>
+        <div id="kpi-revenue" class="text-2xl font-bold text-slate-900 mt-1 tabular-nums">—</div>
+        <div id="kpi-volume" class="text-xs text-slate-500 mt-1.5 tabular-nums">—</div>
+      </div>
+
+      <div class="card p-4">
+        <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Себестоимость FIFO</div>
+        <div id="kpi-cogs" class="text-2xl font-bold text-slate-900 mt-1 tabular-nums">—</div>
+        <div class="text-xs text-slate-500 mt-1.5">
+          Валовая: <strong id="kpi-gross" class="text-slate-800 tabular-nums">—</strong>
+        </div>
+      </div>
+
+      <div class="card p-4">
+        <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Расходы МП</div>
+        <div id="kpi-expenses" class="text-2xl font-bold text-amber-700 mt-1 tabular-nums">—</div>
+        <div id="kpi-exp-breakdown" class="text-xs text-slate-500 mt-1.5 tabular-nums">—</div>
+      </div>
+
+      <div class="card p-4 border-l-4 border-l-indigo-500">
+        <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">Деньги в остатках</div>
+        <div id="kpi-stock-value" class="text-2xl font-bold text-indigo-700 mt-1 tabular-nums">—</div>
+        <div id="kpi-stock-qty" class="text-xs text-slate-500 mt-1.5 tabular-nums">—</div>
+      </div>
+    </section>
+
+    <!-- Dynamic Executive Insights -->
+    <section id="insights-container" class="grid grid-cols-1 md:grid-cols-3 gap-3"></section>
+
+    <!-- Charts -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div class="card p-4 lg:col-span-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Выручка, затраты и прибыль</h2>
+            <p class="text-xs text-slate-500">Сравнение вклада в прибыль по товарам и маркетплейсам</p>
+          </div>
+          <div class="flex gap-1 bg-slate-100 p-1 rounded-lg">
+            <button id="chart-mode-product" class="preset-chip active" type="button">По товарам</button>
+            <button id="chart-mode-mp" class="preset-chip" type="button">По площадкам</button>
+          </div>
+        </div>
+        <div class="relative h-64">
+          <canvas id="pnlChart"></canvas>
+          <div id="pnlChartFallback" class="hidden text-xs text-slate-500 p-6 text-center">
+            Библиотека графиков Chart.js недоступна (оффлайн-режим). Все показатели доступны в таблицах ниже.
+          </div>
+        </div>
+      </div>
+
+      <div class="card p-4">
+        <div class="mb-3">
+          <h2 class="text-sm font-bold text-slate-900">Структура расходов МП</h2>
+          <p class="text-xs text-slate-500">Где компания теряет наибольшую часть выручки</p>
+        </div>
+        <div class="relative h-48">
+          <canvas id="expensesChart"></canvas>
+          <div id="expensesChartFallback" class="hidden text-xs text-slate-500 p-6 text-center">
+            График недоступен в оффлайн-режиме.
+          </div>
+        </div>
+        <div id="expenses-legend" class="mt-3 space-y-1.5 text-xs"></div>
+      </div>
+    </section>
+
+    <!-- Tabs -->
+    <section class="card overflow-hidden">
+      <div class="border-b border-slate-200 px-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap">
+          <button class="tab-btn active" data-tab="overview" type="button">Обзор (товары и площадки)</button>
+          <button class="tab-btn" data-tab="sales" type="button">Детализация продаж (FIFO drill-down)</button>
+          <button class="tab-btn" data-tab="inventory" type="button">Поступления и остатки по партиям</button>
+          <button class="tab-btn" data-tab="sql" type="button">SQL-отчёт и Outbox</button>
+        </div>
+        <span class="text-xs text-slate-400 pr-2 hidden sm:inline">Клик по строке продажи раскрывает партии списания</span>
+      </div>
+
+      <!-- Tab: Overview -->
+      <div id="tab-overview" class="p-4 space-y-6">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 mb-2">Показатели по товарам (и остатки на дату отчёта)</h3>
+          <div class="overflow-x-auto rounded-lg border border-slate-200">
+            <table>
+              <thead>
+                <tr>
+                  <th>Товар</th>
+                  <th class="text-right">Продано</th>
+                  <th class="text-right">Выручка</th>
+                  <th class="text-right">COGS (FIFO)</th>
+                  <th class="text-right">Расходы МП</th>
+                  <th class="text-right">Прибыль</th>
+                  <th class="text-right">Маржа %</th>
+                  <th class="text-right">Остаток шт.</th>
+                  <th class="text-right">В остатках ₽</th>
+                </tr>
+              </thead>
+              <tbody id="tbl-products"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 mb-2">Показатели по маркетплейсам</h3>
+          <div class="overflow-x-auto rounded-lg border border-slate-200">
+            <table>
+              <thead>
+                <tr>
+                  <th>Площадка</th>
+                  <th class="text-right">Операций</th>
+                  <th class="text-right">Продано</th>
+                  <th class="text-right">Выручка</th>
+                  <th class="text-right">COGS (FIFO)</th>
+                  <th class="text-right">Комиссия</th>
+                  <th class="text-right">Логистика</th>
+                  <th class="text-right">Реклама</th>
+                  <th class="text-right">Прибыль</th>
+                  <th class="text-right">Маржа %</th>
+                </tr>
+              </thead>
+              <tbody id="tbl-marketplaces"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h3 class="text-sm font-bold text-slate-900">Матрица «Площадка × Товар» <span class="badge badge-muted ml-1">sql/report_pnl.sql</span></h3>
+            <span class="text-xs text-slate-500">Прямой результат параметризованного SQL-запроса без fan-out</span>
+          </div>
+          <div class="overflow-x-auto rounded-lg border border-slate-200">
+            <table>
+              <thead>
+                <tr>
+                  <th>Площадка</th>
+                  <th>Товар</th>
+                  <th class="text-right">Шт.</th>
+                  <th class="text-right">Выручка</th>
+                  <th class="text-right">COGS</th>
+                  <th class="text-right">Комиссия</th>
+                  <th class="text-right">Логистика</th>
+                  <th class="text-right">Реклама</th>
+                  <th class="text-right">Прибыль</th>
+                  <th class="text-right">Маржа %</th>
+                </tr>
+              </thead>
+              <tbody id="tbl-matrix"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: Sales drill-down -->
+      <div id="tab-sales" class="p-4 hidden">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Операции продаж и детализация FIFO</h3>
+            <p class="text-xs text-slate-500">Нажмите на любую строку, чтобы увидеть, из каких партий сложилась себестоимость и из каких статей — расходы</p>
+          </div>
+        </div>
+        <div class="overflow-x-auto rounded-lg border border-slate-200">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:32px;"></th>
+                <th>Дата</th>
+                <th>Площадка</th>
+                <th>Товар</th>
+                <th class="text-right">Кол-во</th>
+                <th class="text-right">Цена/шт.</th>
+                <th class="text-right">Выручка</th>
+                <th class="text-right">COGS (FIFO)</th>
+                <th class="text-right">Расходы</th>
+                <th class="text-right">Прибыль</th>
+                <th class="text-right">Маржа %</th>
+              </tr>
+            </thead>
+            <tbody id="tbl-sales"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab: Receipts & Inventory -->
+      <div id="tab-inventory" class="p-4 hidden">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Партии поступлений и остатки по FIFO</h3>
+            <p id="inventory-subtitle" class="text-xs text-slate-500">Отчёт sql/report_inventory.sql</p>
+          </div>
+          <button id="btn-open-receipt-inline" class="btn btn-emerald" type="button">+ Добавить поступление</button>
+        </div>
+        <div class="overflow-x-auto rounded-lg border border-slate-200">
+          <table>
+            <thead>
+              <tr>
+                <th>Дата</th>
+                <th>Товар</th>
+                <th>Поставщик</th>
+                <th class="text-right">Закуплено</th>
+                <th class="text-right">Списано FIFO</th>
+                <th class="text-right">Остаток</th>
+                <th class="text-right">Цена закупки</th>
+                <th class="text-right">Сумма партии</th>
+                <th class="text-right">Стоимость остатка</th>
+                <th>Статус</th>
+              </tr>
+            </thead>
+            <tbody id="tbl-inventory"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab: SQL & Outbox -->
+      <div id="tab-sql" class="p-4 hidden space-y-5">
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h3 class="text-sm font-bold text-slate-900">Рабочий SQL-запрос отчётности (sql/report_pnl.sql)</h3>
+            <button id="btn-copy-sql" class="btn btn-ghost" type="button">Копировать SQL</button>
+          </div>
+          <pre id="sql-preview" class="bg-slate-900 text-slate-100 text-xs p-4 rounded-xl overflow-x-auto leading-relaxed"></pre>
+        </div>
+
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 mb-1">Журнал событий Outbox (расширяемость системы)</h3>
+          <p class="text-xs text-slate-500 mb-2">Каждая мутация записывает событие в <code>outbox_events</code> в той же транзакции. В продакшене воркер публикует их в RabbitMQ для модулей закупок, алертов и AI-агентов.</p>
+          <div class="overflow-x-auto rounded-lg border border-slate-200">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Время (UTC)</th>
+                  <th>Тип события</th>
+                  <th>Aggregate ID</th>
+                  <th>Payload</th>
+                </tr>
+              </thead>
+              <tbody id="tbl-outbox"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="max-w-7xl mx-auto px-4 sm:px-6 pb-6 pt-2 text-xs text-slate-400 flex flex-wrap justify-between gap-2">
+    <span>EXPIM Test Task Prototype · FastAPI + SQLite/PostgreSQL-ready + FIFO Engine (Decimal)</span>
+    <span><a href="/health" target="_blank" class="underline hover:text-slate-600">/health</a> · <a href="/ready" target="_blank" class="underline hover:text-slate-600">/ready</a> · <a href="/docs" target="_blank" class="underline hover:text-slate-600">/docs</a></span>
+  </footer>
+
+  <!-- Modal: Add Receipt -->
+  <div id="modal-receipt" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-receipt-title">
+    <div class="card w-full max-w-lg p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="modal-receipt-title" class="text-base font-bold text-slate-900">Новое поступление товара</h3>
+        <button class="text-slate-400 hover:text-slate-700 text-xl leading-none px-1" data-close="modal-receipt" type="button">&times;</button>
+      </div>
+      <div id="receipt-error" class="hidden text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-lg p-2.5"></div>
+
+      <form id="form-receipt" class="space-y-3">
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label for="rec-product" class="text-xs font-semibold text-slate-600">Товар</label>
+            <button id="toggle-new-product" type="button" class="text-xs text-indigo-600 hover:underline font-medium">+ Новый товар</button>
+          </div>
+          <select id="rec-product" class="w-full" required></select>
+        </div>
+
+        <div id="new-product-box" class="hidden bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
+          <div class="text-xs font-semibold text-slate-700">Создать новый SKU в каталоге</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input id="new-prod-sku" type="text" placeholder="Артикул, напр. SKU-C" />
+            <input id="new-prod-name" type="text" placeholder="Название, напр. Товар В" />
+          </div>
+          <button id="btn-create-product" type="button" class="btn btn-ghost">Сохранить товар</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="rec-date" class="block text-xs font-semibold text-slate-600 mb-1">Дата</label>
+            <input id="rec-date" type="date" class="w-full" value="2026-12-08" required />
+          </div>
+          <div>
+            <label for="rec-qty" class="block text-xs font-semibold text-slate-600 mb-1">Количество (шт.)</label>
+            <input id="rec-qty" type="number" min="1" step="1" class="w-full" value="2" required />
+          </div>
+          <div>
+            <label for="rec-cost" class="block text-xs font-semibold text-slate-600 mb-1">Цена закупки (₽)</label>
+            <input id="rec-cost" type="number" min="0" step="0.01" class="w-full" value="900" required />
+          </div>
+        </div>
+
+        <div>
+          <label for="rec-supplier" class="block text-xs font-semibold text-slate-600 mb-1">Поставщик (опционально)</label>
+          <input id="rec-supplier" type="text" class="w-full" placeholder="Напр. Поставщик №1" />
+        </div>
+
+        <div class="text-xs text-slate-500 bg-slate-50 rounded-lg p-2.5">
+          Можно указать прошлую дату (например, <strong>02.12.2026</strong>) — система автоматически пересчитает списания FIFO для всех последующих продаж этого товара.
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button class="btn btn-ghost" data-close="modal-receipt" type="button">Отмена</button>
+          <button class="btn btn-emerald" type="submit">Добавить поступление</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add Sale -->
+  <div id="modal-sale" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-sale-title">
+    <div class="card w-full max-w-lg p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="modal-sale-title" class="text-base font-bold text-slate-900">Новая продажа (с расходами)</h3>
+        <button class="text-slate-400 hover:text-slate-700 text-xl leading-none px-1" data-close="modal-sale" type="button">&times;</button>
+      </div>
+      <div id="sale-error" class="hidden text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-lg p-2.5"></div>
+
+      <form id="form-sale" class="space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="sale-mp" class="block text-xs font-semibold text-slate-600 mb-1">Площадка</label>
+            <select id="sale-mp" class="w-full" required></select>
+          </div>
+          <div>
+            <label for="sale-product" class="block text-xs font-semibold text-slate-600 mb-1">Товар</label>
+            <select id="sale-product" class="w-full" required></select>
+            <div id="sale-stock-hint" class="text-xs text-slate-500 mt-1"></div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="sale-date" class="block text-xs font-semibold text-slate-600 mb-1">Дата</label>
+            <input id="sale-date" type="date" class="w-full" value="2026-12-08" required />
+          </div>
+          <div>
+            <label for="sale-qty" class="block text-xs font-semibold text-slate-600 mb-1">Количество (шт.)</label>
+            <input id="sale-qty" type="number" min="1" step="1" class="w-full" value="1" required />
+          </div>
+          <div>
+            <label for="sale-price" class="block text-xs font-semibold text-slate-600 mb-1">Цена за ед. (₽)</label>
+            <input id="sale-price" type="number" min="0" step="0.01" class="w-full" value="1500" required />
+          </div>
+        </div>
+
+        <div class="border-t border-slate-200 pt-2.5">
+          <div class="text-xs font-semibold text-slate-600 mb-2">Прямые расходы на продажу (₽)</div>
+          <div class="grid grid-cols-3 gap-2.5">
+            <div>
+              <label for="sale-commission" class="block text-xs text-slate-500 mb-1">Комиссия</label>
+              <input id="sale-commission" type="number" min="0" step="0.01" class="w-full" value="150" />
+            </div>
+            <div>
+              <label for="sale-logistics" class="block text-xs text-slate-500 mb-1">Логистика</label>
+              <input id="sale-logistics" type="number" min="0" step="0.01" class="w-full" value="60" />
+            </div>
+            <div>
+              <label for="sale-ads" class="block text-xs text-slate-500 mb-1">Реклама</label>
+              <input id="sale-ads" type="number" min="0" step="0.01" class="w-full" value="90" />
+            </div>
+          </div>
+        </div>
+
+        <div id="sale-preview" class="text-xs bg-indigo-50 border border-indigo-100 text-indigo-900 rounded-lg p-2.5 tabular-nums"></div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button class="btn btn-ghost" data-close="modal-sale" type="button">Отмена</button>
+          <button class="btn btn-primary" type="submit">Сохранить продажу</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
